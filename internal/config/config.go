@@ -22,6 +22,10 @@ type Config struct {
 	Ranks struct {
 		MaxPerHabit int `yaml:"max_per_habit"`
 	} `yaml:"ranks"`
+	Streaks struct {
+		// AllowSelfBackdate lets members set their own streak start date.
+		AllowSelfBackdate bool `yaml:"allow_self_backdate"`
+	} `yaml:"streaks"`
 	Leaderboard struct {
 		Size int `yaml:"size"`
 	} `yaml:"leaderboard"`
@@ -41,6 +45,7 @@ func Default() Config {
 	var c Config
 	c.Database.Path = "/data/goonwatch.db"
 	c.Ranks.MaxPerHabit = 10
+	c.Streaks.AllowSelfBackdate = true
 	c.Leaderboard.Size = 15
 	c.History.Size = 15
 	c.Log.Level = "info"

@@ -33,6 +33,8 @@ type Options struct {
 	MaxRanksPerHabit int
 	LeaderboardSize  int
 	HistorySize      int
+	// AllowSelfBackdate lets members set their own streak start date (/habit since, /habit adopt start:).
+	AllowSelfBackdate bool
 }
 
 type Service struct {
@@ -236,17 +238,38 @@ func (s *Service) SearchHabits(ctx context.Context, guildID, query string) ([]st
 
 // ---- tracking ----
 
-func (s *Service) Adopt(ctx context.Context, a Actor, habitName string, mode tracker.Mode) (store.Habit, error) {
+type AdoptResult struct {
+	Habit store.Habit
+	// Current is the streak after adopting (non-zero only when backdated).
+	Current int
+	// Since is the backdated start date, if one was given.
+	Since *tracker.Day
+}
+
+// Adopt starts tracking a habit. If start (YYYY-MM-DD) is given, the streak is backdated
+// so that every day since then counts.
+func (s *Service) Adopt(ctx context.Context, a Actor, habitName string, mode tracker.Mode, start *string) (AdoptResult, error) {
+	var res AdoptResult
 	if !mode.Valid() {
-		return store.Habit{}, userErr("Mode must be manual or auto.")
+		return res, userErr("Mode must be manual or auto.")
 	}
 	today := s.clock.Today()
-	var h store.Habit
+	if start != nil && strings.TrimSpace(*start) != "" {
+		if !s.opts.AllowSelfBackdate {
+			return res, userErr("Setting your own start date is turned off on this server. Ask a moderator to use `/streak set`.")
+		}
+		d, err := s.parseStart(*start, today)
+		if err != nil {
+			return res, err
+		}
+		res.Since = &d
+	}
 	err := s.write(ctx, func(q *store.Store) error {
 		var err error
-		if h, err = s.habit(ctx, q, a.GuildID, habitName); err != nil {
+		if res.Habit, err = s.habit(ctx, q, a.GuildID, habitName); err != nil {
 			return err
 		}
+		h := res.Habit
 		t, err := q.Tracking(ctx, h.ID, a.UserID)
 		switch {
 		case err == nil && t.Active:
@@ -264,9 +287,78 @@ func (s *Service) Adopt(ctx context.Context, a Actor, habitName string, mode tra
 		if err != nil {
 			return err
 		}
-		return s.event(ctx, q, t.ID, store.EventAdopt, today, string(mode)+" mode", a.UserID)
+		if err := s.event(ctx, q, t.ID, store.EventAdopt, today, string(mode)+" mode", a.UserID); err != nil {
+			return err
+		}
+		if res.Since != nil {
+			n := int(today - *res.Since)
+			if err := s.applyAdjust(ctx, q, &t, n, nil, today, a.UserID, fmt.Sprintf("start date set to %s (%d days)", *res.Since, n)); err != nil {
+				return err
+			}
+			res.Current = t.State.Current(today)
+		}
+		return nil
 	})
-	return h, err
+	return res, err
+}
+
+// SetStartDate backdates (or moves) the actor's own streak start date for a habit
+// they track, so every day since that date counts.
+func (s *Service) SetStartDate(ctx context.Context, a Actor, habitName, start string) (AdjustResult, error) {
+	var res AdjustResult
+	if !s.opts.AllowSelfBackdate {
+		return res, userErr("Setting your own start date is turned off on this server. Ask a moderator to use `/streak set`.")
+	}
+	today := s.clock.Today()
+	d, err := s.parseStart(start, today)
+	if err != nil {
+		return res, err
+	}
+	n := int(today - d)
+	err = s.write(ctx, func(q *store.Store) error {
+		var err error
+		if res.Habit, err = s.habit(ctx, q, a.GuildID, habitName); err != nil {
+			return err
+		}
+		t, err := s.activeTracking(ctx, q, res.Habit, a.UserID, true)
+		if err != nil {
+			return err
+		}
+		if err := s.applyAdjust(ctx, q, &t, n, nil, today, a.UserID, fmt.Sprintf("start date set to %s (%d days)", d, n)); err != nil {
+			return err
+		}
+		res.Current, res.Best = t.State.Current(today), t.State.Best
+		return nil
+	})
+	return res, err
+}
+
+func (s *Service) parseStart(start string, today tracker.Day) (tracker.Day, error) {
+	d, err := tracker.ParseDay(strings.TrimSpace(start))
+	if err != nil {
+		return 0, userErr("Start must be a date like 2026-07-01 (YYYY-MM-DD).")
+	}
+	if d > today {
+		return 0, userErr("Start date can't be in the future.")
+	}
+	if int(today-d) > maxDays {
+		return 0, userErr("Start date is too far in the past.")
+	}
+	return d, nil
+}
+
+// applyAdjust sets a tracking's streak to n completed days, saves it, and records an
+// adjust event with before/after snapshots.
+func (s *Service) applyAdjust(ctx context.Context, q *store.Store, t *store.Tracking, n int, best *int, today tracker.Day, actorID, note string) error {
+	before := snap(t.State, today)
+	t.State = tracker.ApplyAdjust(t.State, n, today, best)
+	if err := q.UpdateTracking(ctx, *t); err != nil {
+		return err
+	}
+	return q.AddEvent(ctx, store.Event{
+		TrackingID: t.ID, Type: store.EventAdjust, Day: today, Note: note, ActorID: actorID,
+		Before: before, After: snap(t.State, today), CreatedAt: s.clock(),
+	})
 }
 
 func (s *Service) Leave(ctx context.Context, a Actor, habitName string) (store.Habit, error) {
@@ -469,12 +561,9 @@ func (s *Service) Adjust(ctx context.Context, a Actor, req AdjustRequest) (Adjus
 	if req.Days != nil {
 		n = *req.Days
 	} else {
-		d, err := tracker.ParseDay(strings.TrimSpace(*req.Start))
+		d, err := s.parseStart(*req.Start, today)
 		if err != nil {
-			return AdjustResult{}, userErr("Start must be a date like 2026-01-31.")
-		}
-		if d > today {
-			return AdjustResult{}, userErr("Start date can't be in the future.")
+			return AdjustResult{}, err
 		}
 		n = int(today - d)
 	}
@@ -494,20 +583,15 @@ func (s *Service) Adjust(ctx context.Context, a Actor, req AdjustRequest) (Adjus
 		if err != nil {
 			return err
 		}
-		before := snap(t.State, today)
-		t.State = tracker.ApplyAdjust(t.State, n, today, req.Best)
-		res.Current, res.Best = t.State.Current(today), t.State.Best
-		if err := q.UpdateTracking(ctx, t); err != nil {
-			return err
-		}
 		note := fmt.Sprintf("set to %d days", n)
 		if req.Best != nil {
 			note += fmt.Sprintf(", best set to %d", *req.Best)
 		}
-		return q.AddEvent(ctx, store.Event{
-			TrackingID: t.ID, Type: store.EventAdjust, Day: today, Note: note, ActorID: a.UserID,
-			Before: before, After: snap(t.State, today), CreatedAt: s.clock(),
-		})
+		if err := s.applyAdjust(ctx, q, &t, n, req.Best, today, a.UserID, note); err != nil {
+			return err
+		}
+		res.Current, res.Best = t.State.Current(today), t.State.Best
+		return nil
 	})
 	return res, err
 }

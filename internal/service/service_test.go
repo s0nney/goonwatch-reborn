@@ -23,7 +23,7 @@ func setup(t *testing.T) (*Service, *fakeClock) {
 	}
 	t.Cleanup(func() { st.Close() })
 	fc := &fakeClock{now: time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)}
-	return New(st, fc.clock(), Options{MaxRanksPerHabit: 10, LeaderboardSize: 15, HistorySize: 15}), fc
+	return New(st, fc.clock(), Options{MaxRanksPerHabit: 10, LeaderboardSize: 15, HistorySize: 15, AllowSelfBackdate: true}), fc
 }
 
 var (
@@ -87,8 +87,8 @@ func ptr[T any](v T) *T { return &v }
 func TestManualLoggingFlow(t *testing.T) {
 	s, fc := setup(t)
 	must(s.CreateHabit(ctx, alice, "Gym", ""))
-	must(s.Adopt(ctx, alice, "gym", tracker.ModeManual))
-	_, err := s.Adopt(ctx, alice, "Gym", tracker.ModeAuto)
+	must(s.Adopt(ctx, alice, "gym", tracker.ModeManual, nil))
+	_, err := s.Adopt(ctx, alice, "Gym", tracker.ModeAuto, nil)
 	wantUserErr(t, err, "already tracking")
 
 	r := must(s.Log(ctx, alice, "Gym", "leg day"))
@@ -133,8 +133,8 @@ func TestManualLoggingFlow(t *testing.T) {
 func TestAutoModeAndLeaderboard(t *testing.T) {
 	s, fc := setup(t)
 	must(s.CreateHabit(ctx, alice, "NoFap", ""))
-	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto))
-	must(s.Adopt(ctx, bob, "NoFap", tracker.ModeManual))
+	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, nil))
+	must(s.Adopt(ctx, bob, "NoFap", tracker.ModeManual, nil))
 	_, err := s.Log(ctx, alice, "NoFap", "")
 	wantUserErr(t, err, "auto mode")
 
@@ -166,7 +166,7 @@ func TestAutoModeAndLeaderboard(t *testing.T) {
 func TestModeSwitchLoopholeClosed(t *testing.T) {
 	s, _ := setup(t)
 	must(s.CreateHabit(ctx, alice, "Read", ""))
-	must(s.Adopt(ctx, alice, "Read", tracker.ModeManual))
+	must(s.Adopt(ctx, alice, "Read", tracker.ModeManual, nil))
 	must(s.Log(ctx, alice, "Read", ""))
 	must(s.SwitchMode(ctx, alice, "Read", tracker.ModeAuto))
 	must(s.SwitchMode(ctx, alice, "Read", tracker.ModeManual))
@@ -209,7 +209,7 @@ func TestRanks(t *testing.T) {
 func TestAdjustAndHistory(t *testing.T) {
 	s, _ := setup(t)
 	must(s.CreateHabit(ctx, alice, "NoFap", ""))
-	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto))
+	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, nil))
 
 	_, err := s.Adjust(ctx, alice, AdjustRequest{TargetID: "alice", HabitName: "NoFap", Days: ptr(30)})
 	wantUserErr(t, err, "Only moderators")
@@ -236,21 +236,21 @@ func TestAdjustAndHistory(t *testing.T) {
 	}
 
 	// Mods can adjust themselves.
-	must(s.Adopt(ctx, mod, "NoFap", tracker.ModeManual))
+	must(s.Adopt(ctx, mod, "NoFap", tracker.ModeManual, nil))
 	must(s.Adjust(ctx, mod, AdjustRequest{TargetID: "mod", HabitName: "NoFap", Days: ptr(10)}))
 }
 
 func TestLeaveKeepsHistory(t *testing.T) {
 	s, fc := setup(t)
 	must(s.CreateHabit(ctx, alice, "NoFap", ""))
-	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto))
+	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, nil))
 	fc.advance(10)
 	must(s.Relapse(ctx, alice, "NoFap", ""))
 	must(s.Leave(ctx, alice, "NoFap"))
 	if lb := must(s.Leaderboard(ctx, "g1", "NoFap")); lb.Total != 0 {
 		t.Fatal("left user should not be on the leaderboard")
 	}
-	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto))
+	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, nil))
 	hist := must(s.History(ctx, "g1", "NoFap", "alice"))
 	relapses := 0
 	for _, e := range hist.Events {
@@ -265,4 +265,72 @@ func TestLeaveKeepsHistory(t *testing.T) {
 	if lb.Rows[0].Current != 0 || lb.Rows[0].Best != 10 {
 		t.Fatalf("re-adopt should start fresh but keep best: %+v", lb.Rows[0])
 	}
+}
+
+func TestBackdating(t *testing.T) {
+	s, fc := setup(t) // today = 2026-12-07
+	must(s.CreateHabit(ctx, alice, "NoFap", ""))
+
+	// Adopt with a start date in July: every day since counts.
+	r := must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, ptr("2026-07-01")))
+	if r.Current != 159 || r.Since == nil || r.Since.String() != "2026-07-01" {
+		t.Fatalf("auto adopt backdated: %+v", r)
+	}
+	fc.advance(1)
+	if lb := must(s.Leaderboard(ctx, "g1", "NoFap")); lb.Rows[0].Current != 160 {
+		t.Fatalf("should keep counting: %d", lb.Rows[0].Current)
+	}
+
+	// Manual: backdated days count, today stays pending.
+	r = must(s.Adopt(ctx, bob, "NoFap", tracker.ModeManual, ptr("2026-12-01")))
+	if r.Current != 7 {
+		t.Fatalf("manual adopt backdated: want 7, got %d", r.Current)
+	}
+	if lr := must(s.Log(ctx, bob, "NoFap", "")); lr.Current != 8 {
+		t.Fatalf("log after backdate: want 8, got %d", lr.Current)
+	}
+
+	// /habit since on an existing tracking, moving earlier then later.
+	a := must(s.SetStartDate(ctx, alice, "NoFap", "2026-01-01"))
+	if a.Current != 341 || a.Best != 341 {
+		t.Fatalf("since: %+v", a)
+	}
+	a = must(s.SetStartDate(ctx, alice, "NoFap", "2026-12-01"))
+	if a.Current != 7 || a.Best != 341 {
+		t.Fatalf("moving later keeps best: %+v", a)
+	}
+	hist := must(s.History(ctx, "g1", "NoFap", "alice"))
+	if hist.Events[0].Type != store.EventAdjust || hist.Events[0].ActorID != "alice" || !strings.Contains(hist.Events[0].Note, "2026-12-01") {
+		t.Fatalf("self backdate must be recorded: %+v", hist.Events[0])
+	}
+
+	// Validation.
+	_, err := s.SetStartDate(ctx, alice, "NoFap", "2099-01-01")
+	wantUserErr(t, err, "future")
+	_, err = s.SetStartDate(ctx, alice, "NoFap", "July 1")
+	wantUserErr(t, err, "YYYY-MM-DD")
+	_, err = s.SetStartDate(ctx, mod, "NoFap", "2026-07-01")
+	wantUserErr(t, err, "not tracking")
+	_, err = s.Adopt(ctx, mod, "NoFap", tracker.ModeAuto, ptr("bad"))
+	wantUserErr(t, err, "YYYY-MM-DD")
+	if _, err := s.Leaderboard(ctx, "g1", "NoFap"); err != nil {
+		t.Fatal(err)
+	}
+	// A rejected adopt must not leave a tracking behind.
+	if us := must(s.UserStreaks(ctx, "g1", "mod")); len(us) != 0 {
+		t.Fatal("failed adopt should not create a tracking")
+	}
+}
+
+func TestBackdatingDisabled(t *testing.T) {
+	s, _ := setup(t)
+	s.opts.AllowSelfBackdate = false
+	must(s.CreateHabit(ctx, alice, "NoFap", ""))
+	_, err := s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, ptr("2026-07-01"))
+	wantUserErr(t, err, "turned off")
+	must(s.Adopt(ctx, alice, "NoFap", tracker.ModeAuto, nil))
+	_, err = s.SetStartDate(ctx, alice, "NoFap", "2026-07-01")
+	wantUserErr(t, err, "turned off")
+	// Moderators can still do it.
+	must(s.Adjust(ctx, mod, AdjustRequest{TargetID: "alice", HabitName: "NoFap", Start: ptr("2026-07-01")}))
 }

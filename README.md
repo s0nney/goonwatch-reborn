@@ -33,7 +33,9 @@ Data lives in `./data/goonwatch.db` (SQLite). Backups don't include `.env`, so k
 
 ## How tracking works
 
-Each person picks a mode when adopting a habit, and can switch later with `/habit mode` (the streak is kept).
+Each person picks a mode when adopting a habit, and can switch any time with `/habit mode` (the streak is kept).
+
+**Already doing a habit?** Backdate it so every day since counts: `/habit adopt NoFap auto start:2026-07-01`, or for a habit you already track, `/habit since NoFap 2026-07-01`. Backdates show in `/history`. Server owners can turn self-backdating off with `streaks.allow_self_backdate: false` in `config.yaml`; moderators can always use `/streak set`.
 
 - **Manual**: `/log` once per UTC day, with an optional note. Logging on consecutive days builds the streak; missing a day breaks it (shown in history as a missed day).
 - **Auto**: the streak counts up by itself, one per completed day.
@@ -49,7 +51,7 @@ Streaks count completed days: an auto habit adopted today shows 0 today and 1 to
 
 | Command | Who |
 |---|---|
-| `/habit create` `adopt` `leave` `mode` `info` | anyone |
+| `/habit create` `adopt` `leave` `mode` `since` `info` | anyone |
 | `/habit edit` `delete` | creator or mod |
 | `/habit transfer` | mod |
 | `/habits`, `/leaderboard`, `/history`, `/streak view` | anyone |

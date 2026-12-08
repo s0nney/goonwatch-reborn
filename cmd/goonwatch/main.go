@@ -49,9 +49,10 @@ func run(cfg config.Config, log *slog.Logger) error {
 	log.Info("database ready", "path", cfg.Database.Path)
 
 	svc := service.New(st, time.Now, service.Options{
-		MaxRanksPerHabit: cfg.Ranks.MaxPerHabit,
-		LeaderboardSize:  cfg.Leaderboard.Size,
-		HistorySize:      cfg.History.Size,
+		MaxRanksPerHabit:  cfg.Ranks.MaxPerHabit,
+		LeaderboardSize:   cfg.Leaderboard.Size,
+		HistorySize:       cfg.History.Size,
+		AllowSelfBackdate: cfg.Streaks.AllowSelfBackdate,
 	})
 	b, err := bot.New(cfg.DiscordToken, svc, cfg.Moderators.RoleIDs, log)
 	if err != nil {

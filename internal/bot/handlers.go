@@ -66,7 +66,7 @@ func (b *Bot) cmdHabit(ctx context.Context, i *discordgo.InteractionCreate, acto
 		b.respondEmbed(i, &discordgo.MessageEmbed{Title: "✨ " + h.Name, Description: desc, Color: colorPrimary})
 	case "adopt":
 		mode := tracker.Mode(a.str("mode"))
-		h, err := b.svc.Adopt(ctx, actor, a.str("habit"), mode)
+		r, err := b.svc.Adopt(ctx, actor, a.str("habit"), mode, a.strPtr("start"))
 		if err != nil {
 			return err
 		}
@@ -74,10 +74,19 @@ func (b *Bot) cmdHabit(ctx context.Context, i *discordgo.InteractionCreate, acto
 		if mode == tracker.ModeAuto {
 			how = "Your streak counts up on its own. Use `/relapse` if you slip."
 		}
-		b.respondEmbed(i, &discordgo.MessageEmbed{
-			Description: fmt.Sprintf("<@%s> is now tracking **%s** in **%s** mode.\n%s", actor.UserID, h.Name, mode, how),
-			Color:       colorSuccess,
-		})
+		desc := fmt.Sprintf("<@%s> is now tracking **%s** in **%s** mode.", actor.UserID, r.Habit.Name, mode)
+		if r.Since != nil {
+			desc += fmt.Sprintf("\nBackdated to **%s**: streak starts at **%s** 🔥", r.Since, days(r.Current))
+		}
+		b.respondEmbed(i, &discordgo.MessageEmbed{Description: desc + "\n" + how, Color: colorSuccess})
+	case "since":
+		r, err := b.svc.SetStartDate(ctx, actor, a.str("habit"), a.str("date"))
+		if err != nil {
+			return err
+		}
+		desc := fmt.Sprintf("🗓️ <@%s> set their **%s** start date to **%s**. Streak: **%s** (best %d).",
+			actor.UserID, r.Habit.Name, strings.TrimSpace(a.str("date")), days(r.Current), r.Best)
+		b.respondEmbed(i, &discordgo.MessageEmbed{Description: desc, Color: colorGold})
 	case "leave":
 		h, err := b.svc.Leave(ctx, actor, a.str("habit"))
 		if err != nil {
