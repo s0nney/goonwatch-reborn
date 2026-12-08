@@ -65,8 +65,5 @@ func helpEmbed() *discordgo.MessageEmbed {
 }
 
 func (b *Bot) cmdHelp(i *discordgo.InteractionCreate) {
-	b.respond(i, &discordgo.InteractionResponseData{
-		Embeds: []*discordgo.MessageEmbed{helpEmbed()},
-		Flags:  discordgo.MessageFlagsEphemeral,
-	})
+	b.respondEmbed(i, helpEmbed())
 }

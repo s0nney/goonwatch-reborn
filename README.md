@@ -59,7 +59,7 @@ Streaks count completed days: an auto habit adopted today shows 0 today and 1 to
 | `/rank set` | habit creator |
 | `/rank delete` | habit creator or mod |
 | `/streak set` | mod |
-| `/helpwatch` | anyone (lists all commands; only you see it) |
+| `/helpwatch` | anyone (lists all commands) |
 
 ## Development
 
