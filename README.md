@@ -25,9 +25,11 @@ A Discord habit tracker for a small community. Anyone can create a public habit,
 | `make status` | Container status |
 | `make build` | Build the image only |
 | `make test` | Run the Go tests in a container |
-| `make backup` | Copy the database to `backups/` (stops the bot for a moment) |
+| `make backup` | Back up all data (`data/` + `config.yaml`) to `backups/goonwatch-<time>.tar.gz` (stops the bot for a few seconds if running) |
+| `make backups` | List backups, newest first |
+| `make restore` | Restore the newest backup, or `make restore BACKUP=backups/<file>.tar.gz`. Asks for confirmation (`FORCE=1` skips it). Current data is moved to `backups/pre-restore-<time>/`, not deleted |
 
-Data lives in `./data/goonwatch.db` (SQLite).
+Data lives in `./data/goonwatch.db` (SQLite). Backups don't include `.env`, so keep your token somewhere safe separately.
 
 ## How tracking works
 
@@ -52,7 +54,8 @@ Streaks count completed days: an auto habit adopted today shows 0 today and 1 to
 | `/habit transfer` | mod |
 | `/habits`, `/leaderboard`, `/history`, `/streak view` | anyone |
 | `/log`, `/relapse` | trackers |
-| `/rank set` `remove` | habit creator |
+| `/rank set` | habit creator |
+| `/rank delete` | habit creator or mod |
 | `/streak set` | mod |
 
 ## Development

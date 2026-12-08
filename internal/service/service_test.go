@@ -188,10 +188,14 @@ func TestRanks(t *testing.T) {
 	must(s.SetRank(ctx, alice, "Meditate", 5, "Noob"))
 	_, err = s.SetRank(ctx, alice, "Meditate", 10, "noob")
 	wantUserErr(t, err, "already has a rank")
-	must(s.RemoveRank(ctx, alice, "Meditate", 50))
-	_, err = s.RemoveRank(ctx, alice, "Meditate", 50)
+	_, err = s.DeleteRank(ctx, bob, "Meditate", 50)
+	wantUserErr(t, err, "or a moderator")
+	must(s.DeleteRank(ctx, alice, "Meditate", 50))
+	_, err = s.DeleteRank(ctx, alice, "Meditate", 50)
 	wantUserErr(t, err, "no rank at 50")
 	must(s.SetRank(ctx, alice, "Meditate", 100, "Master"))
+	// Moderators may delete ranks (but still can't set them).
+	must(s.DeleteRank(ctx, mod, "Meditate", 100))
 
 	// Transfer hands rank control to the new owner.
 	_, err = s.TransferHabit(ctx, alice, "Meditate", "bob")

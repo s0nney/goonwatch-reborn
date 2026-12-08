@@ -232,9 +232,9 @@ func (b *Bot) cmdRank(ctx context.Context, i *discordgo.InteractionCreate, actor
 	case "set":
 		h, err = b.svc.SetRank(ctx, actor, a.str("habit"), a.int("days"), a.str("name"))
 		msg = fmt.Sprintf("Rank **%s** set at %s.", strings.TrimSpace(a.str("name")), days(a.int("days")))
-	case "remove":
-		h, err = b.svc.RemoveRank(ctx, actor, a.str("habit"), a.int("days"))
-		msg = fmt.Sprintf("Removed the rank at %s.", days(a.int("days")))
+	case "delete":
+		h, err = b.svc.DeleteRank(ctx, actor, a.str("habit"), a.int("days"))
+		msg = fmt.Sprintf("🗑️ Deleted the rank at %s.", days(a.int("days")))
 	default:
 		return &service.UserError{Msg: "Unknown subcommand."}
 	}

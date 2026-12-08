@@ -556,15 +556,16 @@ func (s *Service) SetRank(ctx context.Context, a Actor, habitName string, days i
 	return h, err
 }
 
-func (s *Service) RemoveRank(ctx context.Context, a Actor, habitName string, days int) (store.Habit, error) {
+// DeleteRank removes the rank at a day threshold. Allowed for the habit's creator or a moderator.
+func (s *Service) DeleteRank(ctx context.Context, a Actor, habitName string, days int) (store.Habit, error) {
 	var h store.Habit
 	err := s.write(ctx, func(q *store.Store) error {
 		var err error
 		if h, err = s.habit(ctx, q, a.GuildID, habitName); err != nil {
 			return err
 		}
-		if h.CreatorID != a.UserID {
-			return userErr("Only the creator of **%s** can change its ranks.", h.Name)
+		if !s.canManage(a, h) {
+			return userErr("Only the creator of **%s** or a moderator can delete its ranks.", h.Name)
 		}
 		err = q.DeleteRank(ctx, h.ID, days)
 		if errors.Is(err, store.ErrNotFound) {

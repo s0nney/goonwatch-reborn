@@ -64,14 +64,14 @@ var commands = []*discordgo.ApplicationCommand{
 		Options: []*discordgo.ApplicationCommandOption{habitOpt("Habit you relapsed on"), noteOpt()},
 	},
 	{
-		Name: "rank", Description: "Manage a habit's rank names (creator only)", DMPermission: bptr(false),
+		Name: "rank", Description: "Manage a habit's rank names", DMPermission: bptr(false),
 		Options: []*discordgo.ApplicationCommandOption{
-			sub("set", "Add or rename the rank at a day threshold", habitOpt("Habit"),
+			sub("set", "Add or rename the rank at a day threshold (creator only)", habitOpt("Habit"),
 				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionInteger, Name: "days", Description: "Streak days needed", Required: true, MinValue: fptr(1), MaxValue: 36500},
 				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "Rank name", Required: true, MaxLength: 40},
 			),
-			sub("remove", "Remove the rank at a day threshold", habitOpt("Habit"),
-				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionInteger, Name: "days", Description: "Threshold to remove", Required: true, MinValue: fptr(1), MaxValue: 36500},
+			sub("delete", "Delete the rank at a day threshold (creator or moderator)", habitOpt("Habit"),
+				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionInteger, Name: "days", Description: "Threshold of the rank to delete", Required: true, MinValue: fptr(1), MaxValue: 36500},
 			),
 		},
 	},
