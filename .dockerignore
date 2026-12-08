@@ -1,0 +1,7 @@
+.env
+data/
+backups/
+.git/
+docs/
+resume.txt
+.claude/

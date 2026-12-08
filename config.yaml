@@ -1,0 +1,27 @@
+# goonwatch-reborn settings. The Discord token lives in .env, not here.
+# Days roll over at 00:00 UTC (fixed).
+
+database:
+  # Path inside the container; ./data on the host is mounted at /data.
+  path: /data/goonwatch.db
+
+moderators:
+  # Members with the Manage Server permission are always moderators.
+  # Add role IDs here to make extra roles moderators (right-click role -> Copy Role ID).
+  role_ids: []
+
+ranks:
+  # Maximum rank names per habit.
+  max_per_habit: 10
+
+leaderboard:
+  # Rows shown by /leaderboard.
+  size: 15
+
+history:
+  # Entries shown by /history.
+  size: 15
+
+log:
+  # debug, info, warn or error
+  level: info

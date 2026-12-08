@@ -1,0 +1,17 @@
+services:
+  bot:
+    build: .
+    image: goonwatch-reborn:latest
+    container_name: goonwatch-reborn
+    restart: unless-stopped
+    env_file: .env
+    # Run as the host user so the bot can write to ./data (set by the Makefile).
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
