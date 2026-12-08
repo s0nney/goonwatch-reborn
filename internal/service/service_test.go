@@ -69,6 +69,14 @@ func TestHabitLifecycleAndGuildIsolation(t *testing.T) {
 	_, err = s.EditHabit(ctx, bob, "No Soda", nil, ptr("hacked"))
 	wantUserErr(t, err, "creator or a moderator")
 	must(s.EditHabit(ctx, mod, "No Soda", ptr("No Pop"), nil))
+	// Renaming to another habit's name (any case) is rejected; changing only case is fine.
+	must(s.CreateHabit(ctx, bob, "Gym", ""))
+	_, err = s.EditHabit(ctx, alice, "No Pop", ptr("gym"), nil)
+	wantUserErr(t, err, "already exists")
+	must(s.EditHabit(ctx, alice, "No Pop", ptr("NO POP"), nil))
+	_, err = s.EditHabit(ctx, alice, "No Pop", ptr("   "), nil)
+	wantUserErr(t, err, "can't be empty")
+	must(s.DeleteHabit(ctx, bob, must(s.CheckDelete(ctx, bob, "Gym")).ID))
 
 	_, err = s.CheckDelete(ctx, bob, "No Pop")
 	wantUserErr(t, err, "creator or a moderator")

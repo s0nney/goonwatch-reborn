@@ -52,13 +52,14 @@ Streaks count completed days: an auto habit adopted today shows 0 today and 1 to
 | Command | Who |
 |---|---|
 | `/habit create` `adopt` `leave` `mode` `since` `info` | anyone |
-| `/habit edit` `delete` | creator or mod |
+| `/habit rename` `edit` `delete` | creator or mod |
 | `/habit transfer` | mod |
 | `/habits`, `/leaderboard`, `/history`, `/streak view` | anyone |
 | `/log`, `/relapse` | trackers |
 | `/rank set` | habit creator |
 | `/rank delete` | habit creator or mod |
 | `/streak set` | mod |
+| `/helpwatch` | anyone (lists all commands; only you see it) |
 
 ## Development
 

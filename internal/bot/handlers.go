@@ -31,6 +31,8 @@ func (b *Bot) handleCommand(ctx context.Context, i *discordgo.InteractionCreate)
 		err = b.cmdHabit(ctx, i, actor, a)
 	case "habits":
 		err = b.cmdHabits(ctx, i, actor)
+	case "helpwatch":
+		b.cmdHelp(i)
 	case "log":
 		err = b.cmdLog(ctx, i, actor, a)
 	case "relapse":
@@ -112,6 +114,19 @@ func (b *Bot) cmdHabit(ctx context.Context, i *discordgo.InteractionCreate, acto
 			return err
 		}
 		b.respondEmbed(i, &discordgo.MessageEmbed{Description: fmt.Sprintf("Updated **%s**.", h.Name), Color: colorPrimary})
+	case "rename":
+		old := a.str("habit")
+		if info, err := b.svc.HabitInfo(ctx, actor.GuildID, old); err == nil {
+			old = info.Habit.Name // show the stored spelling
+		}
+		h, err := b.svc.EditHabit(ctx, actor, a.str("habit"), a.strPtr("name"), nil)
+		if err != nil {
+			return err
+		}
+		b.respondEmbed(i, &discordgo.MessageEmbed{
+			Description: fmt.Sprintf("✏️ <@%s> renamed **%s** to **%s**. Streaks, ranks and history are unchanged.", actor.UserID, old, h.Name),
+			Color:       colorPrimary,
+		})
 	case "delete":
 		h, err := b.svc.CheckDelete(ctx, actor, a.str("habit"))
 		if err != nil {

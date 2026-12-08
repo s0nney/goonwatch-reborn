@@ -52,6 +52,9 @@ var commands = []*discordgo.ApplicationCommand{
 				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "New name", MaxLength: 50},
 				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionString, Name: "description", Description: "New description", MaxLength: 300},
 			),
+			sub("rename", "Rename a habit (creator or moderator)", habitOpt("Habit to rename"),
+				&discordgo.ApplicationCommandOption{Type: discordgo.ApplicationCommandOptionString, Name: "name", Description: "New name", Required: true, MaxLength: 50},
+			),
 			sub("delete", "Delete a habit and all its data (creator or moderator)", habitOpt("Habit to delete")),
 			sub("info", "Show a habit's details and ranks", habitOpt("Habit")),
 			sub("transfer", "Give a habit to a new owner (moderator)", habitOpt("Habit"),
@@ -60,6 +63,7 @@ var commands = []*discordgo.ApplicationCommand{
 		},
 	},
 	{Name: "habits", Description: "List this server's habits", DMPermission: bptr(false)},
+	{Name: "helpwatch", Description: "List all goonwatch commands and how to use them", DMPermission: bptr(false)},
 	{
 		Name: "log", Description: "Log today for a manual habit", DMPermission: bptr(false),
 		Options: []*discordgo.ApplicationCommandOption{habitOpt("Habit to log"), noteOpt()},
